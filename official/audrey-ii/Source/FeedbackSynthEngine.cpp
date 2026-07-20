@@ -16,6 +16,10 @@ void Engine::Init(const float sample_rate) {
   sample_rate_ = sample_rate;
   fb_delay_smooth_coef_ = onepole_coef(0.2f, sample_rate);
 
+  // Default glide behaviour matches the old fixed pitch smoothing (~0.2s)
+  note_target_ = note_current_ = 40.0f;
+  SetGlideTime(0.2f);
+
   noise_.Init();
   noise_.SetAmp(dbfs2lin(-90.0f));
 
@@ -23,7 +27,7 @@ void Engine::Init(const float sample_rate) {
 
     strings_[i].Init(sample_rate);
     strings_[i].SetBrightness(0.98f);
-    strings_[i].SetFreq(mtof(40.0f));
+    strings_[i].SetFreq(mtof(note_current_));
     strings_[i].SetDamping(0.4f);
 
     fb_delayline_[i].Init();
@@ -51,9 +55,12 @@ void Engine::Init(const float sample_rate) {
 }
 
 void Engine::SetStringPitch(const float nn) {
-  const auto freq = mtof(nn);
-  strings_[0].SetFreq(freq);
-  strings_[1].SetFreq(freq);
+  // Set glide target; actual frequency is smoothed toward this in Process()
+  note_target_ = nn;
+}
+
+void Engine::SetGlideTime(const float glide_s) {
+  glide_coef_ = onepole_coef_t60(glide_s, sample_rate_);
 }
 
 void Engine::SetFeedbackGain(const float gain_db) {
@@ -100,6 +107,12 @@ void Engine::Process(float in, float &outL, float &outR) {
   // --- Update audio-rate-smoothed control params ---
 
   fonepole(fb_delay_samp_, fb_delay_samp_target_, fb_delay_smooth_coef_);
+
+  // Glide string pitch toward target note (smoothed in note-number space)
+  fonepole(note_current_, note_target_, glide_coef_);
+  const float string_freq = mtof(note_current_);
+  strings_[0].SetFreq(string_freq);
+  strings_[1].SetFreq(string_freq);
 
   // --- Process Samples ---
 

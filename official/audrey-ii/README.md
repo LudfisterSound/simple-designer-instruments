@@ -39,6 +39,21 @@ Finally, the output of this section goes through a tape-like delay with a fairly
 maximum delay time and a feedback control designed to deliberately produce infinitely
 growing/saturating feedback, for creative distorted warping and warbling possibilities.
 
+## Keyboard Mode
+
+In addition to the continuous pitch sweep, Audrey II can be played as a quantized,
+gliding 12-note "keyboard".
+
+- **Keyboard enable switch** (`D13`): flip on to enter keyboard mode, off for the original
+  continuous frequency sweep.
+- **12 note buttons** (`D0`–`D11`): one momentary SPST button per semitone (C … B). The most
+  recently pressed button selects and latches the note, which sustains until the next press.
+- **Frequency knob** in keyboard mode: selects the **octave** (4 octaves, C1–B4) instead of
+  sweeping. The played pitch is octave (knob) + semitone (button).
+- **Glide knob** (`A11`): sets portamento time — how long the drone slides to a newly selected
+  note (~5 ms to ~5 s). The glide knob is only active in keyboard mode; the continuous sweep
+  keeps its original feel.
+
 ## Simple Kit Build Guide
 ### Click the image below to watch the video tutorial:
 [![YouTube Video](https://github.com/user-attachments/assets/f166ee74-0fbe-42b5-8a94-da846e82e30a)](https://youtu.be/icYm5FpZtrU)

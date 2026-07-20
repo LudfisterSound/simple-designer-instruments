@@ -27,7 +27,10 @@ public:
 
 private:
 
-    static const size_t kNumAdcChannels = 11;
+    static const size_t kNumAdcChannels = 12;
+
+    /// Number of note buttons in the keyboard (one octave of semitones)
+    static const size_t kNumKeys = 12;
 
     /// Identifies a parameter of the synth engine
     /// The order here is the same order as the ADC pin configs in the cpp file
@@ -42,13 +45,19 @@ private:
         EchoDelaySend,      // 7
         EchoDelayTime,      // 8
         EchoDelayFeedback,  // 9
-        OutputVolume        // 10
+        OutputVolume,       // 10
+        Glide               // 11 (keyboard-mode portamento time)
     };
 
     using Parameters = ParameterRegistry<Parameter>;
 
     Parameters params_;
     daisy::Switch del_sw_;
+
+    // Keyboard mode: enable toggle + one momentary button per semitone
+    daisy::Switch kbd_sw_;
+    daisy::Switch keys_[kNumKeys];
+    uint8_t selected_semitone_ = 0; // latched note within octave (0-11)
 
     void initADCs(daisy::DaisySeed &hw);
     void registerParams(Engine &engine);

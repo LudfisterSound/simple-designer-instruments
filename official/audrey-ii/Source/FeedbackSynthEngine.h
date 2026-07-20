@@ -25,6 +25,9 @@ class Engine {
 
         void SetStringPitch(const float nn);
 
+        // Portamento/glide time in seconds for string pitch changes
+        void SetGlideTime(const float glide_s);
+
         void SetFeedbackGain(const float gain_dbfs);
 
         void SetFeedbackDelay(const float delay_s);
@@ -50,6 +53,12 @@ class Engine {
         static constexpr size_t kMaxEchoDelaySamp = 48000 * 5;
 
         float sample_rate_;
+
+        // Pitch glide/portamento (smoothed in note-number space)
+        float note_target_ = 40.0f;
+        float note_current_ = 40.0f;
+        float glide_coef_ = 1.0f;
+
         float fb_gain_ = 0.0f;
         float echo_send_ = 0.0f;
         float verb_mix_ = 0.0f;
