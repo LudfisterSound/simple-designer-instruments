@@ -62,6 +62,17 @@ static constexpr uint8_t kKbdNumOctaves = 4;    // notes 24..71, within the 16-7
 // The glide knob only takes effect in keyboard mode.
 static constexpr float kSweepGlideTime = 0.2f;
 
+// --- "Stability" modulation (standard-mode function of the glide knob) ---
+// Three independent slow random LFOs (daisysp::Jitter) gently wander a few
+// controls so a held drone keeps evolving. Fully CW = maximum drift.
+// Per-LFO random-rate bounds in Hz (new random target every ~8-60s).
+static constexpr float kLfoCpsMin[] = { 0.030f, 0.020f, 0.015f };
+static constexpr float kLfoCpsMax[] = { 0.130f, 0.090f, 0.070f };
+// Modulation depths at full Stability, in normalized (0-1) parameter space.
+static constexpr float kLpfModDepth   = 0.12f; // lfo_[0] -> feedback LPF cutoff
+static constexpr float kBodyModDepth  = 0.08f; // lfo_[1] -> feedback body/delay
+static constexpr float kPitchModDepth = 0.006f;// lfo_[2] -> string pitch (~0.34 semitone)
+
 void Controls::Init(DaisySeed &hw, Engine &engine) {
     params_.Init(hw.AudioSampleRate() / hw.AudioBlockSize());
     del_sw_.Init(
@@ -87,6 +98,16 @@ void Controls::Init(DaisySeed &hw, Engine &engine) {
             Switch::PULL_UP
         );
     }
+    // Stability modulation: slow random LFOs + knob smoothing
+    control_rate_ = hw.AudioSampleRate() / hw.AudioBlockSize();
+    stability_smooth_coef_ = onepole_coef(0.1f, control_rate_);
+    for (size_t i = 0; i < kNumLfos; i++) {
+        lfo_[i].Init(control_rate_);
+        lfo_[i].SetAmp(1.0f);            // Process() returns [0,1); centered when used
+        lfo_[i].SetCpsMin(kLfoCpsMin[i]);
+        lfo_[i].SetCpsMax(kLfoCpsMax[i]);
+    }
+
     initADCs(hw);
     registerParams(engine);
 }
@@ -103,24 +124,41 @@ void Controls::Update(DaisySeed &hw) {
     }
 
     const float freq_knob = 1.0f - hw.adc.GetFloat(0);
-    const float glide_knob = 1.0f - hw.adc.GetFloat(11);
+    // Aux knob (ADC 11) is Glide in keyboard mode, Stability in standard mode
+    const float aux_knob = 1.0f - hw.adc.GetFloat(11);
+
+    // Advance the slow random LFOs and center them to bipolar [-1, 1)
+    const float lfo_lpf   = 2.0f * (lfo_[0].Process() - 0.5f);
+    const float lfo_body  = 2.0f * (lfo_[1].Process() - 0.5f);
+    const float lfo_pitch = 2.0f * (lfo_[2].Process() - 0.5f);
+
+    // Stability depth follows the knob in standard mode, disabled in keyboard mode.
+    // Smoothed so turning the knob (and switching modes) doesn't zipper/jump.
+    const float stability_target = kbd_sw_.Pressed() ? 0.0f : aux_knob;
+    daisysp::fonepole(stability_, stability_target, stability_smooth_coef_);
+
+    const float off_lpf   = stability_ * kLpfModDepth   * lfo_lpf;
+    const float off_body  = stability_ * kBodyModDepth  * lfo_body;
+    const float off_pitch = stability_ * kPitchModDepth * lfo_pitch;
 
     if (kbd_sw_.Pressed()) {
         // Keyboard mode: Frequency knob selects the octave, buttons the semitone
         const int octave = static_cast<int>(freq_knob * (kKbdNumOctaves - 1) + 0.5f);
         const float note = static_cast<float>(kKbdRootNote + octave * 12 + selected_semitone_);
         params_.Update(Parameter::Frequency, note);
-        // Glide knob is only active in keyboard mode
-        params_.UpdateNormalized(Parameter::Glide, glide_knob);
+        // Aux knob is Glide (portamento time) in keyboard mode
+        params_.UpdateNormalized(Parameter::Glide, aux_knob);
     } else {
-        // Standard mode: continuous pitch sweep, fixed short glide
-        params_.UpdateNormalized(Parameter::Frequency, freq_knob);
+        // Standard mode: continuous pitch sweep with subtle Stability drift, fixed glide
+        params_.UpdateNormalized(Parameter::Frequency, freq_knob + off_pitch);
         params_.Update(Parameter::Glide, kSweepGlideTime);
     }
 
+    // FeedbackBody and FeedbackLPFCutoff also wander with Stability (off_* are 0 in
+    // keyboard mode); UpdateNormalized clamps the summed value back into [0,1].
     params_.UpdateNormalized(Parameter::FeedbackGain,       1.0f - hw.adc.GetFloat(1));
-    params_.UpdateNormalized(Parameter::FeedbackBody,       1.0f - hw.adc.GetFloat(2));
-    params_.UpdateNormalized(Parameter::FeedbackLPFCutoff,  1.0f - hw.adc.GetFloat(3));
+    params_.UpdateNormalized(Parameter::FeedbackBody,       (1.0f - hw.adc.GetFloat(2)) + off_body);
+    params_.UpdateNormalized(Parameter::FeedbackLPFCutoff,  (1.0f - hw.adc.GetFloat(3)) + off_lpf);
     params_.UpdateNormalized(Parameter::FeedbackHPFCutoff,  1.0f - hw.adc.GetFloat(4));
     params_.UpdateNormalized(Parameter::ReverbMix,          1.0f - hw.adc.GetFloat(5));
     // Special mapping for reverb feedback/decay (anti-exponential tension curve)

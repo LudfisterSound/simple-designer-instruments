@@ -50,9 +50,13 @@ gliding 12-note "keyboard".
   recently pressed button selects and latches the note, which sustains until the next press.
 - **Frequency knob** in keyboard mode: selects the **octave** (4 octaves, C1–B4) instead of
   sweeping. The played pitch is octave (knob) + semitone (button).
-- **Glide knob** (`A11`): sets portamento time — how long the drone slides to a newly selected
-  note (~5 ms to ~5 s). The glide knob is only active in keyboard mode; the continuous sweep
-  keeps its original feel.
+- **Glide / Stability knob** (`A11`): dual-function depending on mode.
+  - *Keyboard mode* — **Glide**: portamento time, how long the drone slides to a newly
+    selected note (~5 ms to ~5 s).
+  - *Standard (sweep) mode* — **Stability**: drives several slow, independent random LFOs
+    that subtly wander the feedback lowpass, feedback body, and string pitch so a held drone
+    keeps evolving. Fully counter-clockwise = static (original behavior); turning clockwise
+    adds progressively more drift.
 
 ## Simple Kit Build Guide
 ### Click the image below to watch the video tutorial:
